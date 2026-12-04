@@ -57,16 +57,49 @@ impl Search {
         folder: &str,
         properties: &[&str],
     ) -> &mut Self {
+        self.file_in(signature, file_name, min_version, None, folder, properties)
+    }
+
+    /// The file `file_name` in `path`, a folder under the one another
+    /// search finds (`parent`: a [`Search::registry`] signature read as a
+    /// folder, say), at `min_version` or later as [`Search::file`] takes it:
+    /// each of `properties` gets its path. Found only if the parent is.
+    /// That other search needs no properties of its own.
+    ///
+    /// For a product that records its folder in the registry, which a file
+    /// under it then says the version of.
+    pub fn file_under(
+        &mut self,
+        signature: &str,
+        file_name: &str,
+        min_version: Option<&str>,
+        parent: &str,
+        path: &str,
+        properties: &[&str],
+    ) -> &mut Self {
+        self.file_in(signature, file_name, min_version, Some(parent), path, properties)
+    }
+
+    fn file_in(
+        &mut self,
+        signature: &str,
+        file_name: &str,
+        min_version: Option<&str>,
+        parent: Option<&str>,
+        path: &str,
+        properties: &[&str],
+    ) -> &mut Self {
         self.sets(signature, properties);
         let min = min_version.map(str::to_string);
         self.signature.row(vec![s(signature), s(file_name), min, None, None, None, None, None, None]);
-        self.dr_locator.row(vec![s(signature), None, s(folder), n(0)]);
+        self.dr_locator.row(vec![s(signature), parent.map(str::to_string), s(path), n(0)]);
         self
     }
 
-    /// The registry value `name` under `key` (`root` [`crate::HKLM`]), read
-    /// as `kind` says ([`crate::LOCATOR_DIRECTORY`],
-    /// [`crate::LOCATOR_64BIT`], ...): each of `properties` gets it.
+    /// The registry value `name` under `key` (`root` [`crate::HKLM`]; `""`
+    /// for the key's default value), read as `kind` says
+    /// ([`crate::LOCATOR_DIRECTORY`], [`crate::LOCATOR_64BIT`], ...): each
+    /// of `properties` gets it.
     pub fn registry(
         &mut self,
         signature: &str,
@@ -193,6 +226,103 @@ mod tests {
         let min = runtime_min(&[&exe]).unwrap();
         assert!(min.starts_with("14."), "{min}");
         assert!(linker_version(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml").as_path()).is_err());
+    }
+
+    /// Each property AppSearch sets in `search`'s package, as Windows
+    /// Installer's own AppSearch sets it, on this PC.
+    fn app_search(name: &str, search: Search, properties: &[&str]) -> Vec<Option<String>> {
+        use windows_sys::Win32::Foundation::ERROR_MORE_DATA;
+        use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
+            INSTALLUILEVEL_NONE, MSIOPENPACKAGEFLAGS_IGNOREMACHINESTATE, MsiDoActionW, MsiGetPropertyW,
+            MsiOpenPackageExW, MsiSetInternalUI,
+        };
+
+        use crate::{Database, Handle, Summary, check, new_guid, wide, wide_path};
+
+        let dir = std::env::temp_dir().join(format!("fe-msi-kit-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("search.msi");
+        let db = Database::create(&path).unwrap();
+        let mut property = schema::property();
+        for (k, v) in [
+            ("ProductCode", new_guid().unwrap()),
+            ("ProductName", "Test".into()),
+            ("ProductVersion", "1.0.0".into()),
+            ("ProductLanguage", "1033".into()),
+            ("Manufacturer", "Test".into()),
+        ] {
+            property.row(vec![s(k), s(&v)]);
+        }
+        db.import(&property).unwrap();
+        for t in search.into_tables() {
+            db.import(&t).unwrap();
+        }
+        db.summary(&Summary {
+            subject: "Test",
+            author: "Test",
+            keywords: "",
+            comments: "",
+            template: "x64;1033",
+            package_code: &new_guid().unwrap(),
+            application: "fe-msi-kit's tests",
+        })
+        .unwrap();
+        db.commit().unwrap();
+
+        let get = |session: u32, name: &str| -> Option<String> {
+            let name = wide(name);
+            let mut buf = vec![0u16; 1];
+            let mut len = 0u32;
+            // SAFETY: a buffer of the length passed: first for the length
+            // needed (without the NUL), then for the value.
+            unsafe {
+                if MsiGetPropertyW(session, name.as_ptr(), buf.as_mut_ptr(), &mut len) == ERROR_MORE_DATA {
+                    len += 1;
+                    buf.resize(len as usize, 0);
+                    check("reading a property", MsiGetPropertyW(session, name.as_ptr(), buf.as_mut_ptr(), &mut len))
+                        .unwrap();
+                }
+            }
+            (len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+        };
+        let found = {
+            // SAFETY: no window; a valid path and out-parameter; a session
+            // handle closed when done.
+            let session = unsafe {
+                MsiSetInternalUI(INSTALLUILEVEL_NONE, std::ptr::null_mut());
+                let mut session = 0;
+                let flags = MSIOPENPACKAGEFLAGS_IGNOREMACHINESTATE as u32;
+                let rc = MsiOpenPackageExW(wide_path(&path).as_ptr(), flags, &mut session);
+                check("opening the package", rc).unwrap();
+                Handle(session)
+            };
+            // SAFETY: a valid session and action name.
+            check("AppSearch", unsafe { MsiDoActionW(session.0, wide("AppSearch").as_ptr()) }).unwrap();
+            properties.iter().map(|p| get(session.0, p)).collect()
+        };
+        std::fs::remove_dir_all(&dir).unwrap();
+        found
+    }
+
+    /// A file under the folder a registry value names: found at its version
+    /// or later, and not when it's older or the value names nothing. Windows'
+    /// own `kernel32.dll`, under the folder Windows records as its root.
+    #[test]
+    fn a_file_is_found_under_a_folder_the_registry_names() {
+        let (key, kind) =
+            (r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", crate::LOCATOR_DIRECTORY | crate::LOCATOR_64BIT);
+        let mut search = Search::new();
+        search
+            .registry("SigRoot", crate::HKLM, key, "SystemRoot", kind, &[])
+            .file_under("SigNew", "kernel32.dll", Some("6.0.0.0"), "SigRoot", "System32", &["NEW"])
+            .file_under("SigOld", "kernel32.dll", Some("99.0.0.0"), "SigRoot", "System32", &["OLD"])
+            .registry("SigNone", crate::HKLM, key, "NoSuchValue", kind, &[])
+            .file_under("SigLost", "kernel32.dll", None, "SigNone", "System32", &["LOST"]);
+        let found = app_search("file-under", search, &["NEW", "OLD", "LOST"]);
+        let root = std::env::var("SystemRoot").unwrap();
+        let expected = format!(r"{root}\System32\kernel32.dll");
+        assert!(found[0].as_ref().is_some_and(|p| p.eq_ignore_ascii_case(&expected)), "{found:?}");
+        assert_eq!(found[1..], [None, None]);
     }
 
     #[test]
