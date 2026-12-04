@@ -16,6 +16,12 @@
 //!   ([`Ui::cancel_dialog`]); the error dialog Windows Installer reports
 //!   through ([`Ui::error_dialog`]).
 //!
+//! A product's own controls go on its pages with [`Ui::control`] and the
+//! helpers for checkboxes ([`Ui::check_box`]), text shown or grayed out
+//! under a condition ([`Ui::shown_if`], [`Ui::disabled_if`]), bold and
+//! italic text ([`Ui::bold`], [`Ui::italic`]), and a place in a standard
+//! page's tab order ([`Ui::tab_after`]).
+//!
 //! [`sequence`] puts them in the UI sequence, and [`check`] finds what
 //! Windows Installer would refuse in them.
 //!
@@ -84,6 +90,8 @@ pub struct Ui {
     product: String,
     normal: String,
     title: String,
+    bold: String,
+    italic: String,
 }
 
 /// One of the pages before the install, which Back and Next move between.
@@ -131,19 +139,20 @@ pub struct Ends<'a> {
 
 impl Ui {
     /// The tables for `product`'s pages, with its text styles:
-    /// `{\<product>UI_Title}` in a control's text, `<product>UI_Normal` by
-    /// default ([`Ui::properties`]).
+    /// `<product>UI_Normal` by default ([`Ui::properties`]), and
+    /// `<product>UI_Title`, `<product>UI_Bold` and `<product>UI_Italic`
+    /// where a control's text names them ([`Ui::title`], [`Ui::bold`],
+    /// [`Ui::italic`]).
     pub fn new(product: &str) -> Self {
         let normal = format!("{product}UI_Normal");
         let title = format!("{product}UI_Title");
+        let bold = format!("{product}UI_Bold");
+        let italic = format!("{product}UI_Italic");
         let mut style = schema::text_style();
-        style.row(vec![s(&normal), s("Segoe UI"), n(9), None, n(0)]).row(vec![
-            s(&title),
-            s("Segoe UI"),
-            n(12),
-            None,
-            n(1),
-        ]);
+        // StyleBits: msidbTextStyleStyleBitsBold is 1, ...Italic 2.
+        for (name, size, bits) in [(&normal, 9, 0), (&title, 12, 1), (&bold, 9, 1), (&italic, 9, 2)] {
+            style.row(vec![s(name), s("Segoe UI"), n(size), None, n(bits)]);
+        }
         Self {
             dialog: schema::dialog(),
             control: schema::control(),
@@ -157,6 +166,8 @@ impl Ui {
             product: product.to_string(),
             normal,
             title,
+            bold,
+            italic,
         }
     }
 
@@ -253,9 +264,62 @@ impl Ui {
         self.condition.row(vec![s(dialog), s(name), s("Hide"), s(&format!("NOT ({condition})"))]);
     }
 
+    /// A checkbox for `property`, which ticking sets to 1 and unticking
+    /// clears: ticked as a page opens if the property has a value then. Its
+    /// label takes one line. Two checkboxes may share a property, on two
+    /// pages.
+    #[allow(clippy::too_many_arguments)]
+    pub fn check_box(
+        &mut self,
+        dialog: &str,
+        name: &str,
+        at: (i32, i32, i32, i32),
+        property: &str,
+        label: &str,
+        next: Option<&str>,
+    ) {
+        self.control(dialog, name, "CheckBox", at, BUTTON, Some(property), Some(label), next);
+        // The CheckBox table holds one row a property.
+        if !self.check_box.rows.iter().any(|r| r[0].as_deref() == Some(property)) {
+            self.check_box.row(vec![s(property), s("1")]);
+        }
+    }
+
+    /// Grays `control` out while `condition` holds, and enables it again
+    /// when it stops holding, as properties change on the page.
+    pub fn disabled_if(&mut self, dialog: &str, control: &str, condition: &str) {
+        self.condition.row(vec![s(dialog), s(control), s("Disable"), s(condition)]);
+        self.condition.row(vec![s(dialog), s(control), s("Enable"), s(&format!("NOT ({condition})"))]);
+    }
+
+    /// Puts `control`, added with no next control, in its dialog's tab order
+    /// after `after`: for a product's own controls on a standard page, such
+    /// as [`Ui::maintenance_page_with_room`]'s.
+    pub fn tab_after(&mut self, dialog: &str, after: &str, control: &str) {
+        let at = |rows: &[Vec<Cell>], name: &str| {
+            rows.iter()
+                .position(|r| r[0].as_deref() == Some(dialog) && r[1].as_deref() == Some(name))
+                .unwrap_or_else(|| panic!("{dialog} has no control {name}"))
+        };
+        let (before, this) = (at(&self.control.rows, after), at(&self.control.rows, control));
+        assert!(self.control.rows[this][10].is_none(), "{dialog}.{control} has a next control already");
+        let next = self.control.rows[before][10].replace(control.to_string());
+        self.control.rows[this][10] = next;
+    }
+
     /// `text` in the title style.
     pub fn title(&self, text: &str) -> String {
         format!("{{\\{}}}{text}", self.title)
+    }
+
+    /// `text` in bold, for a whole control's text.
+    pub fn bold(&self, text: &str) -> String {
+        format!("{{\\{}}}{text}", self.bold)
+    }
+
+    /// `text` in italics, for a whole control's text.
+    pub fn italic(&self, text: &str) -> String {
+        format!("{{\\{}}}{text}", self.italic)
     }
 
     /// The parts every page has: its title and description, and the two
@@ -393,19 +457,32 @@ impl Ui {
     /// Repair or remove (`MaintenanceDlg`), when it's already installed:
     /// `repair` and `remove` say what each does.
     pub fn maintenance_page(&mut self, repair: &str, remove: &str) {
+        self.maintenance_page_with_room(repair, remove, 0);
+    }
+
+    /// [`Ui::maintenance_page`], with `room` units of height left free under
+    /// Repair's text and under Remove's, 240 wide, for the product's own
+    /// controls there: what each choice also does, such as a checkbox.
+    /// Returns where each space starts, (x, y), Repair's first. Its controls
+    /// go in the tab order ([`Ui::tab_after`]) after `Repair` or `Remove`,
+    /// which publish nothing for them: a control there sets a property the
+    /// install reads.
+    pub fn maintenance_page_with_room(&mut self, repair: &str, remove: &str, room: i32) -> [(i32, i32); 2] {
         let d = "MaintenanceDlg";
         self.dialog(d, WIDTH, HEIGHT, MODAL, "Repair", None, Some("Cancel"));
         self.page(d, "Repair or remove", &format!("{} is already installed on this PC.", self.product));
         self.button(d, "Repair", (20, 65, 80, 17), BUTTON | ELEVATION_SHIELD, "&Repair", "Remove");
         self.text(d, "RepairText", (110, 67, 240, 30), repair);
-        self.button(d, "Remove", (20, 105, 80, 17), BUTTON | ELEVATION_SHIELD, "Re&move", "Back");
-        self.text(d, "RemoveText", (110, 107, 240, 30), remove);
+        let remove_y = 105 + room;
+        self.button(d, "Remove", (20, remove_y, 80, 17), BUTTON | ELEVATION_SHIELD, "Re&move", "Back");
+        self.text(d, "RemoveText", (110, remove_y + 2, 240, 30), remove);
         self.button(d, "Back", BACK, VISIBLE, "&Back", "Next");
         self.button(d, "Next", NEXT, VISIBLE, "&Next", "Cancel");
         self.button(d, "Cancel", CANCEL, BUTTON, "Cancel", "Repair");
         self.events(d, "Repair", &[("[REINSTALL]", "ALL"), ("[REINSTALLMODE]", "ecmus"), ("EndDialog", "Return")]);
         self.events(d, "Remove", &[("[REMOVE]", "ALL"), ("EndDialog", "Return")]);
         self.events(d, "Cancel", &[("SpawnDialog", "CancelDlg")]);
+        [(110, 97), (110, remove_y + 32)]
     }
 
     /// Progress (`ProgressDlg`), while Windows Installer works.
@@ -735,6 +812,57 @@ mod tests {
         assert_eq!(events, [("SetTargetPath", "INSTALLDIR"), ("EndDialog", "Return")]);
         let dialog = &tables[0].rows.iter().find(|r| r[0] == s("InstallDirDlg")).unwrap();
         assert_eq!(dialog[8], s("Install"));
+    }
+
+    /// A product's checkboxes under Repair and Remove: in the tab order after
+    /// each, one CheckBox row for the property two pages share, grayed out
+    /// under a condition, and the page still well-formed.
+    #[test]
+    fn controls_fit_under_repair_and_remove() {
+        let mut ui = Ui::new("Test");
+        ui.cancel_dialog();
+        let [repair, remove] = ui.maintenance_page_with_room("Repairs it.", "Removes it.", 30);
+        assert_eq!(repair, (110, 97));
+        let d = "MaintenanceDlg";
+        let (x, y) = repair;
+        ui.check_box(d, "Keep", (x, y, 240, 14), "KEEP", "&Keep it", None);
+        ui.tab_after(d, "Repair", "Keep");
+        ui.disabled_if(d, "Keep", "MANAGED");
+        let (x, y) = remove;
+        ui.check_box(d, "Reset", (x, y, 240, 14), "RESET", "Re&set it", None);
+        ui.tab_after(d, "Remove", "Reset");
+        // The same property on another page.
+        ui.dialog("OtherDlg", WIDTH, HEIGHT, MODAL, "Keep", None, None);
+        ui.check_box("OtherDlg", "Keep", (20, 60, 330, 14), "KEEP", "&Keep it", Some("Keep"));
+        let tables = ui.into_tables();
+        check(&tables).unwrap();
+
+        let rows = |name: &str| &tables.iter().find(|t| t.name == name).unwrap().rows;
+        let control = |name: &str| rows("Control").iter().find(|r| r[0] == s(d) && r[1] == s(name)).unwrap();
+        // Remove sits below Repair's room, and its own room below its text.
+        assert_eq!(control("Remove")[4], n(135));
+        assert_eq!(remove, (110, 167));
+        assert_eq!((control("Repair")[10].clone(), control("Keep")[10].clone()), (s("Keep"), s("Remove")));
+        assert_eq!((control("Remove")[10].clone(), control("Reset")[10].clone()), (s("Reset"), s("Back")));
+        assert_eq!(rows("CheckBox"), &[vec![s("KEEP"), s("1")], vec![s("RESET"), s("1")]]);
+        let conditions: Vec<(&str, &str)> = rows("ControlCondition")
+            .iter()
+            .filter(|r| r[1] == s("Keep"))
+            .map(|r| (r[2].as_deref().unwrap(), r[3].as_deref().unwrap()))
+            .collect();
+        assert_eq!(conditions, [("Disable", "MANAGED"), ("Enable", "NOT (MANAGED)")]);
+    }
+
+    /// Bold and italic text name styles the TextStyle table has, with their
+    /// style bits.
+    #[test]
+    fn bold_and_italic_are_text_styles() {
+        let ui = Ui::new("Test");
+        let (bold, italic) = (ui.bold("Warning"), ui.italic("Note"));
+        assert_eq!((bold.as_str(), italic.as_str()), (r"{\TestUI_Bold}Warning", r"{\TestUI_Italic}Note"));
+        let style = &ui.into_tables().into_iter().find(|t| t.name == "TextStyle").unwrap();
+        let bits = |name: &str| style.rows.iter().find(|r| r[0] == s(name)).map(|r| r[4].clone());
+        assert_eq!((bits("TestUI_Bold"), bits("TestUI_Italic")), (Some(n(1)), Some(n(2))));
     }
 
     #[test]
