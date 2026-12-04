@@ -1,0 +1,6 @@
+/target
+
+# Of the editor settings, only the project's dictionary, which LTeX+ and
+# Codebook read.
+/.vscode/*
+!/.vscode/ltex.dictionary.en-US.txt

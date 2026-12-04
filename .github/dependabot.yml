@@ -1,0 +1,61 @@
+# Dependabot keeps the kit's dependencies current, weekly, in every ecosystem
+# the repository has: the crate (Cargo.toml, Cargo.lock), the GitHub Actions
+# in .github/workflows/, and the pre-commit hooks' revisions
+# (.pre-commit-config.yaml).
+#
+# Each ecosystem gets one PR a week, on Monday morning, grouping its minor and
+# patch updates; each major comes on its own. workflows/dependabot-auto-merge.yml
+# has GitHub merge every cargo update but a major one once Check passes,
+# security updates included. The GitHub Actions and pre-commit groups, and
+# major updates, wait for a person.
+#
+# An update waits until its release is two weeks old (`cooldown`). Security
+# updates don't wait.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/New_York
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      # Minor and patch updates together; each major on its own.
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/New_York
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/New_York
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      pre-commit:
+        patterns: ["*"]

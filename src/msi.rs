@@ -259,7 +259,7 @@ mod tests {
     /// What a package records reads back.
     #[test]
     fn a_package_reads_back_its_properties() {
-        let dir = std::env::temp_dir().join(format!("warlock-msi-kit-properties-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fe-msi-kit-properties-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("properties.msi");
         let db = Database::create(&path).unwrap();

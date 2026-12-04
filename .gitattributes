@@ -1,0 +1,2 @@
+# LF in every checkout, whatever the cloning machine's core.autocrlf says.
+* text=auto eol=lf

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only OR AGPL-3.0-or-later
-//! warlock-msi-kit: what it takes to write a Windows Installer package with
+//! fe-msi-kit: what it takes to write a Windows Installer package with
 //! Windows' own tools only: the Windows Installer API (`msi.dll`) writes the
 //! database and `makecab` packs the files. No WiX, no installer toolchain
 //! (Parker, 2026-11-18). Warlock's builder, `warlock-msi`, uses it, and so
-//! does Koala's (Parker, 2026-11-21).
+//! does Koala's (Parker, 2026-11-21). It began in Warlock, as
+//! `warlock-msi-kit`, and moved to a repository of its own (Parker,
+//! 2026-12-04).
 //!
 //! A builder fills in [`Table`]s, most of them begun by [`schema`]; its files
 //! ([`Payload`], [`file_table`], [`media_table`]); its searches ([`Search`]),

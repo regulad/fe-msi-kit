@@ -1,0 +1,44 @@
+# Repository configuration, managed by the Settings app
+# (https://github.com/repository-settings/app). The shared defaults come from
+# regulad/.github; this file sets only what is this repository's own.
+_extends: .github
+
+repository:
+  name: fe-msi-kit
+  description: >-
+    Rust library that builds Windows Installer packages with Windows' own
+    msi.dll and makecab, without WiX: tables, the cabinet, searches, installer
+    pages and winget manifests.
+  homepage: ""
+  # Public: its users fetch it as a git dependency.
+  private: false
+  # Topics: comma-and-space separated string, NOT a YAML list.
+  topics: msi, windows-installer, installer, winget, windows, rust
+  default_branch: master
+
+  archived: false
+  is_template: false
+
+  # workflows/dependabot-auto-merge.yml turns it on for Dependabot's minor,
+  # patch and security updates.
+  allow_auto_merge: true
+
+branches:
+  - name: master
+    # https://docs.github.com/en/rest/reference/repos#update-branch-protection
+    protection:
+      # Off: Dependabot's updates merge on Check alone.
+      required_pull_request_reviews: null
+      required_status_checks:
+        # Off: Dependabot doesn't rebase a PR just because master moved, so a
+        # stale PR would never merge.
+        strict: false
+        # The job in workflows/check.yml, which runs on every pull request, by
+        # name.
+        contexts:
+          - Hooks and tests
+      # Off: Parker still pushes to master directly.
+      enforce_admins: false
+      # Off: this is a personal repository, where GitHub rejects user and team
+      # restrictions, and with them the whole protection.
+      restrictions: null

@@ -1,0 +1,9 @@
+fe-msi-kit
+WiX
+winget
+idt
+ddf
+guids
+HKLM
+DLG
+dialogs

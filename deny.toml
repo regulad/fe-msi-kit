@@ -1,0 +1,45 @@
+# cargo-deny (`cargo deny check`, run by pre-commit): what the kit may depend
+# on. It's "GPL-2.0-only OR AGPL-3.0-or-later", and a builder takes it under
+# either, so every dependency must be compatible with both (AGENTS.md,
+# "License").
+
+[graph]
+# Every feature, so optional dependencies are checked too.
+all-features = true
+
+[advisories]
+ignore = []
+
+[licenses]
+# Permissive licenses only. Apache-2.0 is left out on purpose: it isn't
+# compatible with GPL-2.0, so a crate offering "MIT OR Apache-2.0" is taken
+# under MIT, and one offered under Apache-2.0 alone is rejected. No GPL or
+# AGPL either: a GPL-2.0-only dependency would close the AGPL option, and an
+# AGPL one the GPL-2.0 option.
+allow = [
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.93
+# The list is policy, not an inventory: allowed licenses nothing uses yet are fine.
+unused-allowed-license = "allow"
+
+[licenses.private]
+# The kit itself isn't published (Cargo.toml), and its own dual license is
+# the one the allowances above protect.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

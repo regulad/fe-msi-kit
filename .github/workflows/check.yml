@@ -1,0 +1,58 @@
+# Checks every pull request, Dependabot's among them, and every push to
+# master: the pre-commit hooks a commit runs (.pre-commit-config.yaml), over
+# the whole tree, then the tests. Among the hooks, cargo-deny holds every
+# dependency to the licenses both of the kit's licenses can take (deny.toml).
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Hooks and tests
+    # Windows: the tests write packages with msi.dll.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PRE_COMMIT_VERSION: 4.7.0
+      # Both need regulad/dotfiles' settings, which the runner doesn't have.
+      SKIP: ltex-plus,codebook
+    steps:
+      # The tree is LF throughout; Windows runners would check it out CRLF.
+      - name: Line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+      # Cargo's downloads and the dependencies' builds, from master's last run.
+      # Only a push to master saves it; pull requests read it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      # pre-commit's hook environments, cargo-deny's build among them, keyed
+      # on the hooks' revisions (.pre-commit-config.yaml).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: pre-commit
+        run: python -m pip install "pre-commit==$env:PRE_COMMIT_VERSION"
+      - name: Hooks
+        run: python -m pre_commit run --all-files --show-diff-on-failure
+      - name: Tests
+        run: cargo test --locked

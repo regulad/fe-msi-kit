@@ -1,13 +1,15 @@
 [package]
-name = "warlock-msi-kit"
-version.workspace = true
+name = "fe-msi-kit"
+# SemVer, as a library (AGENTS.md, "Versioning").
+version = "0.1.0"
 description = "The machinery of an MSI built with Windows' own Windows Installer API and makecab, no installer toolchain: tables, the database, the cabinet, searches, pages and winget's manifests"
-edition.workspace = true
-# Dual-licensed, like warlock-client: Warlock's GPL-2.0-only builder
-# (warlock-msi) uses it, and so does Koala's AGPL builder (Parker,
-# 2026-11-21).
+edition = "2024"
+# Dual-licensed: Warlock's GPL-2.0-only builder (warlock-msi) uses it, and so
+# do AGPL builders, Koala's first (Parker, 2026-11-21). AGENTS.md, "License".
 license = "GPL-2.0-only OR AGPL-3.0-or-later"
-authors.workspace = true
+authors = ["Parker Wahle <regulad@regulad.xyz>"]
+repository = "https://github.com/regulad/fe-msi-kit"
+# Its users take it as a git dependency, pinned by commit (README.md).
 publish = false
 
 [dependencies]

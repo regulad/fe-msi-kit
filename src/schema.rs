@@ -376,7 +376,7 @@ mod tests {
     /// new package.
     #[test]
     fn windows_installer_takes_every_table() {
-        let dir = std::env::temp_dir().join(format!("warlock-msi-kit-schema-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fe-msi-kit-schema-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("schema.msi");
         let db = Database::create(&path).unwrap();
