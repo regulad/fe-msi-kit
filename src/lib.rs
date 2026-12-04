@@ -29,7 +29,7 @@ pub mod winget;
 
 use std::error::Error;
 
-pub use files::{Payload, file_table, media_table, with_sizes};
+pub use files::{Payload, file_table, file_version, media_table, with_sizes};
 pub use msi::{Database, Handle, Summary, check, new_guid, package_properties, record_string, wide, wide_path};
 pub use search::{Search, VC_RUNTIME_PACKAGE, VcRuntime, linker_version, runtime_min};
 
