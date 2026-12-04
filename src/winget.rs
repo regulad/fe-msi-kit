@@ -30,7 +30,7 @@ pub struct Manifest<'a> {
     pub name: &'a str,
     /// What wrote the manifests, for their first line: `warlock-msi`.
     pub generator: &'a str,
-    /// The licence, as an SPDX expression.
+    /// The license, as an SPDX expression.
     pub license: &'a str,
     pub short_description: &'a str,
     pub privacy_url: Option<String>,

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only OR AGPL-3.0-or-later
 //! Markdown as the RTF a ScrollableText control shows, on one line: the
-//! licence page's text ([`page`], an introduction then the licences) and
+//! license page's text ([`page`], an introduction then the licenses) and
 //! the privacy page's ([`document`]).
 //!
-//! The files are Markdown, as the FSF publishes its licences, and use little
+//! The files are Markdown, as the FSF publishes its licenses, and use little
 //! of it: headings, `**bold**`, `*italics*`, `-` lists whose items continue
 //! on indented lines, indented blocks kept line by line, links and code
 //! spans. That is all this converts.

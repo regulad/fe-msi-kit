@@ -66,7 +66,7 @@ impl Search {
 
     /// The registry value `name` under `key` (`root` [`crate::HKLM`]), read
     /// as `kind` says ([`crate::LOCATOR_DIRECTORY`],
-    /// [`crate::LOCATOR_64BIT`], …): each of `properties` gets it.
+    /// [`crate::LOCATOR_64BIT`], ...): each of `properties` gets it.
     pub fn registry(
         &mut self,
         signature: &str,

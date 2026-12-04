@@ -5,7 +5,7 @@
 //! with the product's words:
 //!
 //! - before the install, pages that Back and Next move between ([`Step`]):
-//!   a document to read ([`Ui::document_page`]: licences, a privacy
+//!   a document to read ([`Ui::document_page`]: licenses, a privacy
 //!   policy), the install folder with its browser ([`Ui::folder_page`]),
 //!   and any of the product's own ([`Ui::step`], then its controls). The
 //!   last one's Next is Install;
@@ -19,7 +19,7 @@
 //! [`sequence`] puts them in the UI sequence, and [`check`] finds what
 //! Windows Installer would refuse in them.
 //!
-//! Sizes are in installer units, on the 370 × 270 layout Windows Installer's
+//! Sizes are in installer units, on the 370 x 270 layout Windows Installer's
 //! own examples use. A line of text is about 12.3 units high and 4.1 units a
 //! character (measured on Warlock's folder page, 2026-11-19): a checkbox's
 //! label fits one line, and what more it needs to say goes on a line under
@@ -117,7 +117,7 @@ pub struct Ends<'a> {
     /// What the Done page says after an install. After a repair, it says the
     /// product is repaired.
     pub installed: &'a str,
-    /// … after a removal.
+    /// ... after a removal.
     pub removed: &'a str,
     /// Events Done's Finish publishes, each under its condition; none, and
     /// it ends setup. A button changes dialogs once per press ([`check`]).
@@ -125,7 +125,7 @@ pub struct Ends<'a> {
     /// A custom action that Cancelled's Finish runs before it ends setup,
     /// such as one reporting how setup ended.
     pub cancelled: Option<&'a str>,
-    /// … that Failed's Finish runs.
+    /// ... that Failed's Finish runs.
     pub failed: Option<&'a str>,
 }
 
@@ -318,7 +318,7 @@ impl Ui {
         self.text(d, "Note", (20, 203, 330, 28), note);
     }
 
-    /// The install folder, `INSTALLDIR`, with Change… opening a folder
+    /// The install folder, `INSTALLDIR`, with Change... opening a folder
     /// browser (`BrowseDlg`). Next sets the folder first. The space below
     /// the button, from y 116, is the product's, for a note.
     pub fn folder_page(&mut self, step: &Step) {
@@ -654,19 +654,19 @@ pub fn check(tables: &[Table]) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// The standard pages, for a product with a licence page and the folder
+    /// The standard pages, for a product with a license page and the folder
     /// page, whose Next is Install.
     fn standard() -> Vec<Table> {
         let mut ui = Ui::new("Test");
-        let licence = Step {
+        let license = Step {
             dialog: "LicenseDlg",
-            title: "Licences",
+            title: "Licenses",
             description: "Test is free software.",
             back: None,
             next: Some("InstallDirDlg"),
             before: &[],
         };
-        ui.document_page(&licence, "LicenseText", r"{\rtf1 x}", "A note.");
+        ui.document_page(&license, "LicenseText", r"{\rtf1 x}", "A note.");
         let folder = Step {
             dialog: "InstallDirDlg",
             title: "Install folder",

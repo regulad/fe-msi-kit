@@ -10,7 +10,7 @@
 //! A builder fills in [`Table`]s, most of them begun by [`schema`]; its files
 //! ([`Payload`], [`file_table`], [`media_table`]); its searches ([`Search`]),
 //! the Visual C++ runtime's among them ([`VcRuntime`]); and its pages
-//! ([`ui`]), whose licence and privacy text comes from Markdown ([`rtf`]). A
+//! ([`ui`]), whose license and privacy text comes from Markdown ([`rtf`]). A
 //! [`Database`] then takes the tables, the files as one cabinet, any binaries
 //! and the summary information. [`winget`] writes winget's manifests for a
 //! finished package, from what the package records
@@ -80,24 +80,24 @@ pub const SERVICE_AUTO_START: i32 = 2;
 pub const SERVICE_ERROR_NORMAL: i32 = 1;
 /// ServiceControl event `msidbServiceControlEventStart`: start on install.
 pub const SERVICE_START_INSTALL: i32 = 1;
-/// … `msidbServiceControlEventStop`: stop on install.
+/// ... `msidbServiceControlEventStop`: stop on install.
 pub const SERVICE_STOP_INSTALL: i32 = 2;
-/// … `msidbServiceControlEventUninstallStop`: stop on uninstall.
+/// ... `msidbServiceControlEventUninstallStop`: stop on uninstall.
 pub const SERVICE_STOP_UNINSTALL: i32 = 32;
-/// … `msidbServiceControlEventUninstallDelete`: delete on uninstall.
+/// ... `msidbServiceControlEventUninstallDelete`: delete on uninstall.
 pub const SERVICE_DELETE_UNINSTALL: i32 = 128;
 /// MsiServiceConfig event `msidbServiceConfigEventInstall`.
 pub const SERVICE_CONFIG_INSTALL: i32 = 1;
-/// … `msidbServiceConfigEventReinstall`.
+/// ... `msidbServiceConfigEventReinstall`.
 pub const SERVICE_CONFIG_REINSTALL: i32 = 4;
 /// MsiServiceConfig type: `ChangeServiceConfig2`'s info level
 /// `SERVICE_CONFIG_DELAYED_AUTO_START_INFO`.
 pub const SERVICE_CONFIG_DELAYED_AUTO_START: i32 = 3;
-/// … `SERVICE_CONFIG_FAILURE_ACTIONS_FLAG`.
+/// ... `SERVICE_CONFIG_FAILURE_ACTIONS_FLAG`.
 pub const SERVICE_CONFIG_FAILURE_ACTIONS_FLAG: i32 = 4;
-/// … `SERVICE_CONFIG_SERVICE_SID_INFO`.
+/// ... `SERVICE_CONFIG_SERVICE_SID_INFO`.
 pub const SERVICE_CONFIG_SERVICE_SID: i32 = 5;
-/// … `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`.
+/// ... `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`.
 pub const SERVICE_CONFIG_REQUIRED_PRIVILEGES: i32 = 6;
 
 /// A cell: `None` is null.
@@ -157,7 +157,7 @@ impl Table {
     }
 }
 
-/// A sequence table (`InstallUISequence`, `InstallExecuteSequence`, …):
+/// A sequence table (`InstallUISequence`, `InstallExecuteSequence`, ...):
 /// each action with its condition and number.
 pub fn sequence(name: &'static str, actions: &[(&str, Option<&str>, i32)]) -> Table {
     let mut t = schema::sequence(name);
