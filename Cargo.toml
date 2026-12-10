@@ -36,8 +36,8 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-# The folders the notices' tests write their fixtures into, named and removed
-# by it. MIT OR Apache-2.0, taken under MIT: the kit is GPL-2.0-only too,
+# The folders the tests write into, named and removed by it. MIT OR
+# Apache-2.0, taken under MIT: the kit is GPL-2.0-only too,
 # which Apache-2.0 isn't compatible with (AGENTS.md, "License").
 #
 # Not SemVer by its own account, so pinned exactly: it makes no statement

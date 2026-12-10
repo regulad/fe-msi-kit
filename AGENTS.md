@@ -98,8 +98,7 @@ the module docs, starting with `src/lib.rs`.
   `windows-sys`), and not `tempfile`'s: as a dependency of the kit's own,
   that exact pin would hold every builder's `tempfile` to one version, and
   Warlock's and Koala's lockfiles have it already, through other crates
-  (2026-12-09). The older tests, in `msi.rs`, `schema.rs` and `search.rs`,
-  still name their folders themselves, by the test's process ID.
+  (2026-12-09).
 
 ## Where it came from
 

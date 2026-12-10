@@ -259,9 +259,8 @@ mod tests {
     /// What a package records reads back.
     #[test]
     fn a_package_reads_back_its_properties() {
-        let dir = std::env::temp_dir().join(format!("fe-msi-kit-properties-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("properties.msi");
+        let dir = tempfile::Builder::new().prefix("fe-msi-kit-properties-").tempdir().unwrap();
+        let path = dir.path().join("properties.msi");
         let db = Database::create(&path).unwrap();
         let mut property = schema::property();
         property.row(vec![s("ProductName"), s("Test")]).row(vec![s("ProductVersion"), s("1.2.3")]);
@@ -271,6 +270,6 @@ mod tests {
         let p = package_properties(&path).unwrap();
         assert_eq!(p.get("ProductName").map(String::as_str), Some("Test"));
         assert_eq!(p.get("ProductVersion").map(String::as_str), Some("1.2.3"));
-        std::fs::remove_dir_all(&dir).unwrap();
+        dir.close().unwrap();
     }
 }

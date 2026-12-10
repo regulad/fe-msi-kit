@@ -376,9 +376,8 @@ mod tests {
     /// new package.
     #[test]
     fn windows_installer_takes_every_table() {
-        let dir = std::env::temp_dir().join(format!("fe-msi-kit-schema-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("schema.msi");
+        let dir = tempfile::Builder::new().prefix("fe-msi-kit-schema-").tempdir().unwrap();
+        let path = dir.path().join("schema.msi");
         let db = Database::create(&path).unwrap();
         for t in [
             property(),
@@ -418,6 +417,6 @@ mod tests {
             db.import(&t).unwrap_or_else(|e| panic!("{}: {e}", t.name));
         }
         db.commit().unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
+        dir.close().unwrap();
     }
 }

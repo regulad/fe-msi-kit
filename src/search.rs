@@ -239,9 +239,8 @@ mod tests {
 
         use crate::{Database, Handle, Summary, check, new_guid, wide, wide_path};
 
-        let dir = std::env::temp_dir().join(format!("fe-msi-kit-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("search.msi");
+        let dir = tempfile::Builder::new().prefix(&format!("fe-msi-kit-{name}-")).tempdir().unwrap();
+        let path = dir.path().join("search.msi");
         let db = Database::create(&path).unwrap();
         let mut property = schema::property();
         for (k, v) in [
@@ -300,7 +299,7 @@ mod tests {
             check("AppSearch", unsafe { MsiDoActionW(session.0, wide("AppSearch").as_ptr()) }).unwrap();
             properties.iter().map(|p| get(session.0, p)).collect()
         };
-        std::fs::remove_dir_all(&dir).unwrap();
+        dir.close().unwrap();
         found
     }
 
