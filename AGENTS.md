@@ -100,6 +100,15 @@ the module docs, starting with `src/lib.rs`.
   Warlock's and Koala's lockfiles have it already, through other crates
   (2026-12-09).
 
+## Date versions
+
+- `date_product_version` maps a release date to a `ProductVersion`, which
+  can't hold a year as it is. It's Koala's `product_version_of`
+  (`crates/koala-msi`), brought here for ChronoTV too, with ChronoTV's form,
+  after OBS's major version, as Parker decided (2026-12-10). Koala keeps its
+  own copy until it builds on this kit rather than Warlock's
+  `warlock-msi-kit`.
+
 ## Where it came from
 
 - It was Warlock's `crates/warlock-msi-kit`, extracted at Warlock's

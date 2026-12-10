@@ -187,6 +187,42 @@ pub fn product_version(version: &str) -> Result<&str> {
     Ok(version)
 }
 
+/// The ProductVersion for a version that's a release date, which
+/// [`product_version`]'s major.minor.build can't hold as it is:
+/// - `YYYY.M.D`, or a later release of the same day, `YYYY.M.D_N` (`_1` to
+///   `_99`): the year less 2000, the month, and the day times 100 plus that
+///   number, as Koala's releases have it (Parker, 2026-11-22). `26.11.2200`
+///   for `2026.11.22`, `26.11.2201` for `2026.11.22_1`.
+/// - `HOST.YYYY.M.D`, after the major version of the host it's built for,
+///   up to 255, as ChronoTV's have it, after OBS's (Parker, 2026-12-10): that
+///   major, the year less 2000, and the month times 100 plus the day.
+///   `33.26.1210` for `33.2026.12.10`. Its build number has no room left for
+///   a later release of the day.
+///
+/// Upgrades compare them part by part, and they keep the dates' order from
+/// 2000 to 2255, and the host's ahead of it.
+pub fn date_product_version(version: &str) -> Result<String> {
+    let bad = || format!("{version} isn't a date version: YYYY.M.D, YYYY.M.D_N (N from 1 to 99), or HOST.YYYY.M.D");
+    let (date, number) = match version.split_once('_') {
+        Some((date, n)) => (date, Some(n.parse::<u32>().ok().filter(|n| (1..=99).contains(n)).ok_or_else(bad)?)),
+        None => (version, None),
+    };
+    let parts: Vec<u32> = date.split('.').map(str::parse).collect::<std::result::Result<_, _>>().map_err(|_| bad())?;
+    let (host, year, month, day) = match parts[..] {
+        [year, month, day] => (None, year, month, day),
+        [host, year, month, day] if number.is_none() && host <= 255 => (Some(host), year, month, day),
+        _ => return Err(bad().into()),
+    };
+    if !(2000..=2255).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(bad().into());
+    }
+    let mapped = match host {
+        None => format!("{}.{month}.{}", year - 2000, day * 100 + number.unwrap_or(0)),
+        Some(host) => format!("{host}.{}.{}", year - 2000, month * 100 + day),
+    };
+    Ok(product_version(&mapped)?.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +253,50 @@ mod tests {
         for bad in ["0.2", "0.2.5.1", "256.0.0", "0.2.5-rc.1", "1.0.65536"] {
             assert!(product_version(bad).is_err(), "{bad}");
         }
+    }
+
+    /// A date's ProductVersion, a later release's of the same day, and one
+    /// after a host's major version; anything else, refused.
+    #[test]
+    fn dates_are_product_versions() {
+        assert_eq!(date_product_version("2026.11.22").unwrap(), "26.11.2200");
+        assert_eq!(date_product_version("2026.11.22_1").unwrap(), "26.11.2201");
+        assert_eq!(date_product_version("2027.1.5").unwrap(), "27.1.500");
+        assert_eq!(date_product_version("33.2026.12.10").unwrap(), "33.26.1210");
+        assert_eq!(date_product_version("255.2255.12.31").unwrap(), "255.255.1231");
+        for bad in [
+            "0.0.0",
+            "2026.13.1",
+            "2026.0.1",
+            "2026.1.32",
+            "1999.12.31",
+            "2256.1.1",
+            "2026.11.22_0",
+            "2026.11.22_100",
+            "2026.11.22_x",
+            "2026.11",
+            "256.2026.12.10",
+            "33.2026.12.10_1",
+            "1.33.2026.12.10",
+        ] {
+            assert!(date_product_version(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// Upgrades compare ProductVersions as numbers, part by part, so they
+    /// keep the releases' order: Koala's from its first, 2026.11.22, which
+    /// recorded 26.11.22; ChronoTV's from 0.2.0, the last before its dates,
+    /// and by OBS's major first.
+    #[test]
+    fn date_product_versions_keep_the_releases_order() {
+        let as_numbers = |v: &str| v.split('.').map(|p| p.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        let ordered = |first: &str, later: &[&str]| {
+            let versions: Vec<Vec<u32>> = std::iter::once(as_numbers(first))
+                .chain(later.iter().map(|d| as_numbers(&date_product_version(d).unwrap())))
+                .collect();
+            assert!(versions.is_sorted(), "{versions:?}");
+        };
+        ordered("26.11.22", &["2026.11.22", "2026.11.22_1", "2026.11.22_2", "2026.11.23", "2026.12.1", "2027.1.1"]);
+        ordered("0.2.0", &["33.2026.12.10", "33.2026.12.11", "33.2027.1.5", "34.2026.6.1"]);
     }
 }
