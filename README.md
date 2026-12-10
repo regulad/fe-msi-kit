@@ -15,6 +15,10 @@ the kit:
 - the installer's pages, in the product's own words, checked for what
   Windows Installer would refuse (`ui`), with license and privacy text
   converted from Markdown (`rtf`);
+- the third-party notices the package installs: the licenses of the crates
+  built into the product's programs, as
+  [cargo-about](https://github.com/EmbarkStudios/cargo-about) reads them,
+  and of whatever else the product says is built in (`notices`);
 - winget's manifests for the finished package (`winget`).
 
 It began as `warlock-msi-kit` in [Warlock](https://github.com/regulad/Warlock),
@@ -30,6 +34,10 @@ pinned by its full commit SHA.
 [dependencies]
 fe-msi-kit = { git = "https://github.com/regulad/fe-msi-kit", rev = "<full commit SHA>" }
 ```
+
+A builder that writes notices runs `cargo-about`, which has to be on `PATH`
+(`cargo install --locked --features cli cargo-about`, or an archive from
+its releases). The kit was written against cargo-about 0.9.3.
 
 ## License
 

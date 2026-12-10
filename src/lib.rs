@@ -16,11 +16,16 @@
 //! finished package, from what the package records
 //! ([`package_properties`]).
 //!
+//! [`notices`] writes the third-party notices a package installs: the
+//! licenses of the crates built into the product's programs, which
+//! cargo-about reads, and of what else the product says is built in.
+//!
 //! Tables are written as Windows Installer's own `.idt` text and imported
 //! (`MsiDatabaseImportW`).
 
 mod files;
 mod msi;
+pub mod notices;
 pub mod rtf;
 pub mod schema;
 mod search;

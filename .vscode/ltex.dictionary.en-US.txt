@@ -7,3 +7,6 @@ guids
 HKLM
 DLG
 dialogs
+ChronoTV
+serde
+Zlib

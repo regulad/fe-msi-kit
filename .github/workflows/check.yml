@@ -27,6 +27,12 @@ jobs:
       PRE_COMMIT_VERSION: 4.7.0
       # Both need regulad/dotfiles' settings, which the runner doesn't have.
       SKIP: ltex-plus,codebook
+      # The cargo-about the notices' tests run (src/notices.rs): its
+      # x86_64-pc-windows-msvc archive's SHA-256, GitHub's digest of the
+      # asset for 0.9.3, read through its API on 2026-12-09. Not CARGO_*:
+      # rust-cache's key takes those.
+      ABOUT_VERSION: 0.9.3
+      ABOUT_SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
     steps:
       # The tree is LF throughout; Windows runners would check it out CRLF.
       - name: Line endings
@@ -54,5 +60,28 @@ jobs:
         run: python -m pip install "pre-commit==$env:PRE_COMMIT_VERSION"
       - name: Hooks
         run: python -m pre_commit run --all-files --show-diff-on-failure
+      # cargo-about, as pinned above: downloaded once for each pin, then
+      # cached.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\cargo-about
+          key: cargo-about-${{ runner.os }}-${{ env.ABOUT_SHA256 }}
+      - name: cargo-about
+        shell: pwsh
+        run: |
+          $tools = "$env:RUNNER_TEMP\cargo-about"
+          $about = "cargo-about-$env:ABOUT_VERSION-x86_64-pc-windows-msvc"
+          if (-not (Test-Path "$tools\$about\cargo-about.exe")) {
+            New-Item -ItemType Directory -Force $tools | Out-Null
+            $url = "https://github.com/EmbarkStudios/cargo-about/releases/download/$env:ABOUT_VERSION/$about.tar.gz"
+            $file = Join-Path $tools "$about.tar.gz"
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $file
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $env:ABOUT_SHA256) { throw "$url has SHA-256 $hash, not the pinned $env:ABOUT_SHA256" }
+            tar -xf $file -C $tools
+            Remove-Item $file
+          }
+          "$tools\$about" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      # The notices' tests run cargo-about, and fail without it.
       - name: Tests
         run: cargo test --locked

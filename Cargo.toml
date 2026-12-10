@@ -1,8 +1,8 @@
 [package]
 name = "fe-msi-kit"
 # SemVer, as a library (AGENTS.md, "Versioning").
-version = "0.1.0"
-description = "The machinery of an MSI built with Windows' own Windows Installer API and makecab, no installer toolchain: tables, the database, the cabinet, searches, pages and winget's manifests"
+version = "0.2.0"
+description = "The machinery of an MSI built with Windows' own Windows Installer API and makecab, no installer toolchain: tables, the database, the cabinet, searches, pages, third-party notices and winget's manifests"
 edition = "2024"
 # Dual-licensed: Warlock's GPL-2.0-only builder (warlock-msi) uses it, and so
 # do AGPL builders, Koala's first (Parker, 2026-11-21). AGENTS.md, "License".
@@ -13,12 +13,35 @@ repository = "https://github.com/regulad/fe-msi-kit"
 publish = false
 
 [dependencies]
+# cargo-about's JSON, for the third-party notices, read as `Value`s, so
+# without serde's derive macros (AGENTS.md, "Notices").
+#
+# It follows the major version, as serde_json's README has it
+# (`serde_json = "1.0"`), and as a library's requirement has to: Cargo gives
+# a builder one serde_json 1.x, so an exact pin here would hold every user's
+# to it. serde_json makes no SemVer statement of its own (its README and
+# CONTRIBUTING, 1.0.157), and its history agrees with one: 158 releases from
+# 1.0.0 (2017-04-20) to 1.0.157 (2026-12-07), all 1.0.x, and only 1.0.0's
+# notes name a breaking change (GitHub's releases, read 2026-12-09).
+serde_json = "1"
 # The package's SHA-256, for winget's installer manifest.
 sha2 = "0.11"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
-    # Files' version resources, for the File table.
+    # Files' version resources, for the File table, and the notices' scratch
+    # file.
     "Win32_Storage_FileSystem",
     "Win32_System_ApplicationInstallationAndServicing",
     "Win32_System_Com",
 ] }
+
+[dev-dependencies]
+# The folders the notices' tests write their fixtures into, named and removed
+# by it. MIT OR Apache-2.0, taken under MIT: the kit is GPL-2.0-only too,
+# which Apache-2.0 isn't compatible with (AGENTS.md, "License").
+#
+# Not SemVer by its own account, so pinned exactly: it makes no statement
+# (its README and CHANGELOG, 3.27.0), and its CHANGELOG marks breaking
+# changes in minor releases, 3.4.0, 3.5.0 and 3.20.0 among them (read
+# 2026-12-09). Only the tests use it, so the pin holds no user's to it.
+tempfile = "=3.27.0"
