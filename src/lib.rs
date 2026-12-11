@@ -34,7 +34,7 @@ pub mod winget;
 
 use std::error::Error;
 
-pub use files::{Payload, file_table, file_version, media_table, with_sizes};
+pub use files::{Payload, file_table, file_version, media_table, version_string, with_sizes};
 pub use msi::{Database, Handle, Summary, check, new_guid, package_properties, record_string, wide, wide_path};
 pub use search::{Search, VC_RUNTIME_PACKAGE, VcRuntime, linker_version, runtime_min};
 
@@ -194,15 +194,24 @@ pub fn product_version(version: &str) -> Result<&str> {
 ///   number, as Koala's releases have it (Parker, 2026-11-22). `26.11.2200`
 ///   for `2026.11.22`, `26.11.2201` for `2026.11.22_1`.
 /// - `HOST.YYYY.M.D`, after the major version of the host it's built for,
-///   up to 255, as ChronoTV's have it, after OBS's (Parker, 2026-12-10): that
-///   major, the year less 2000, and the month times 100 plus the day.
-///   `33.26.1210` for `33.2026.12.10`. Its build number has no room left for
-///   a later release of the day.
+///   up to 255, as ChronoTV's have it, after OBS's (Parker, 2026-12-10), or a
+///   later release of the same day, `HOST.YYYY.M.D_N` (`_1` to `_9`), as
+///   Parker asked for ChronoTV (2026-12-10): that major, the year less 2000,
+///   and the month times 100 plus the day, times 10, plus that number.
+///   `33.26.12100` for `33.2026.12.10`, `33.26.12101` for `33.2026.12.10_1`.
+///   The build number, at most 65535, has no room for more than nine later
+///   releases of a day after the month and day. ChronoTV's first,
+///   `33.2026.12.10`, recorded `33.26.1210`, which comes before them all.
 ///
 /// Upgrades compare them part by part, and they keep the dates' order from
 /// 2000 to 2255, and the host's ahead of it.
 pub fn date_product_version(version: &str) -> Result<String> {
-    let bad = || format!("{version} isn't a date version: YYYY.M.D, YYYY.M.D_N (N from 1 to 99), or HOST.YYYY.M.D");
+    let bad = || {
+        format!(
+            "{version} isn't a date version: YYYY.M.D, YYYY.M.D_N (N from 1 to 99), HOST.YYYY.M.D, or HOST.YYYY.M.D_N \
+             (N from 1 to 9)"
+        )
+    };
     let (date, number) = match version.split_once('_') {
         Some((date, n)) => (date, Some(n.parse::<u32>().ok().filter(|n| (1..=99).contains(n)).ok_or_else(bad)?)),
         None => (version, None),
@@ -210,7 +219,7 @@ pub fn date_product_version(version: &str) -> Result<String> {
     let parts: Vec<u32> = date.split('.').map(str::parse).collect::<std::result::Result<_, _>>().map_err(|_| bad())?;
     let (host, year, month, day) = match parts[..] {
         [year, month, day] => (None, year, month, day),
-        [host, year, month, day] if number.is_none() && host <= 255 => (Some(host), year, month, day),
+        [host, year, month, day] if host <= 255 && number.is_none_or(|n| n <= 9) => (Some(host), year, month, day),
         _ => return Err(bad().into()),
     };
     if !(2000..=2255).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
@@ -218,7 +227,7 @@ pub fn date_product_version(version: &str) -> Result<String> {
     }
     let mapped = match host {
         None => format!("{}.{month}.{}", year - 2000, day * 100 + number.unwrap_or(0)),
-        Some(host) => format!("{host}.{}.{}", year - 2000, month * 100 + day),
+        Some(host) => format!("{host}.{}.{}", year - 2000, (month * 100 + day) * 10 + number.unwrap_or(0)),
     };
     Ok(product_version(&mapped)?.to_string())
 }
@@ -262,8 +271,10 @@ mod tests {
         assert_eq!(date_product_version("2026.11.22").unwrap(), "26.11.2200");
         assert_eq!(date_product_version("2026.11.22_1").unwrap(), "26.11.2201");
         assert_eq!(date_product_version("2027.1.5").unwrap(), "27.1.500");
-        assert_eq!(date_product_version("33.2026.12.10").unwrap(), "33.26.1210");
-        assert_eq!(date_product_version("255.2255.12.31").unwrap(), "255.255.1231");
+        assert_eq!(date_product_version("33.2026.12.10").unwrap(), "33.26.12100");
+        assert_eq!(date_product_version("33.2026.12.10_1").unwrap(), "33.26.12101");
+        assert_eq!(date_product_version("33.2027.1.5").unwrap(), "33.27.1050");
+        assert_eq!(date_product_version("255.2255.12.31_9").unwrap(), "255.255.12319");
         for bad in [
             "0.0.0",
             "2026.13.1",
@@ -276,7 +287,8 @@ mod tests {
             "2026.11.22_x",
             "2026.11",
             "256.2026.12.10",
-            "33.2026.12.10_1",
+            "33.2026.12.10_0",
+            "33.2026.12.10_10",
             "1.33.2026.12.10",
         ] {
             assert!(date_product_version(bad).is_err(), "{bad}");
@@ -286,7 +298,8 @@ mod tests {
     /// Upgrades compare ProductVersions as numbers, part by part, so they
     /// keep the releases' order: Koala's from its first, 2026.11.22, which
     /// recorded 26.11.22; ChronoTV's from 0.2.0, the last before its dates,
-    /// and by OBS's major first.
+    /// and by OBS's major first, and from its first date, 33.2026.12.10, which
+    /// recorded 33.26.1210.
     #[test]
     fn date_product_versions_keep_the_releases_order() {
         let as_numbers = |v: &str| v.split('.').map(|p| p.parse::<u32>().unwrap()).collect::<Vec<_>>();
@@ -298,5 +311,16 @@ mod tests {
         };
         ordered("26.11.22", &["2026.11.22", "2026.11.22_1", "2026.11.22_2", "2026.11.23", "2026.12.1", "2027.1.1"]);
         ordered("0.2.0", &["33.2026.12.10", "33.2026.12.11", "33.2027.1.5", "34.2026.6.1"]);
+        ordered(
+            "33.26.1210",
+            &[
+                "33.2026.12.10_1",
+                "33.2026.12.10_9",
+                "33.2026.12.11",
+                "33.2026.12.11_1",
+                "33.2026.12.31_9",
+                "33.2027.1.1",
+            ],
+        );
     }
 }

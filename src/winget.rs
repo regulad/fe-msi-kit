@@ -45,6 +45,18 @@ pub struct Manifest<'a> {
     pub package_version: Option<&'a str>,
 }
 
+/// winget's version for a version that's a release date
+/// ([`crate::date_product_version`]'s): a later release of the day as a part
+/// of its own, `2026.11.22.1` for `2026.11.22_1`, `33.2026.12.10.1` for
+/// `33.2026.12.10_1`. winget takes `22_1` for 22 with a suffix, which it
+/// ranks below 22 itself, as it ranks a pre-release (`Version::Part`'s
+/// `operator<`, in winget-cli's `src/AppInstallerSharedLib/Versions.cpp`), so
+/// `2026.11.22_1` would come before `2026.11.22`; a further part of 1 comes
+/// after it. It's Koala's `winget_version` (`crates/koala-msi`).
+pub fn date_package_version(version: &str) -> String {
+    version.replacen('_', ".", 1)
+}
+
 /// Single-quoted YAML scalars: only `'` needs escaping, as `''`.
 fn quoted(v: &str) -> String {
     format!("'{}'", v.replace('\'', "''"))
@@ -234,6 +246,15 @@ mod tests {
         let same = Manifest { package_version: None, ..m };
         let text = installer(&same);
         assert!(text.contains("PackageVersion: '1.2.3'\n") && !text.contains("DisplayVersion"), "{text}");
+    }
+
+    /// A later release of a day is a part of its own in winget, after the
+    /// date's; a date alone is as it is.
+    #[test]
+    fn a_later_release_of_a_day_is_a_part_of_its_own() {
+        assert_eq!(date_package_version("2026.11.22_1"), "2026.11.22.1");
+        assert_eq!(date_package_version("33.2026.12.10_1"), "33.2026.12.10.1");
+        assert_eq!(date_package_version("33.2026.12.10"), "33.2026.12.10");
     }
 
     #[test]

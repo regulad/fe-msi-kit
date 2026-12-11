@@ -108,6 +108,14 @@ the module docs, starting with `src/lib.rs`.
   after OBS's major version, as Parker decided (2026-12-10). Koala keeps its
   own copy until it builds on this kit rather than Warlock's
   `warlock-msi-kit`.
+- A later release of the same day takes `_N` in both forms, as Parker asked
+  for ChronoTV. After a host's major, the build number holds the month and
+  day times 10, plus N, so N goes only to 9 there, where Koala's dates take
+  N up to 99. `date_package_version` is winget's version for either:
+  `.N` in place of `_N`, which winget would rank below the date itself.
+- A version of that kind is no version resource's four numbers either, so
+  `version_string` reads a builder's version as text from its DLL's
+  resource, where `file_version` reads the numbers.
 
 ## Where it came from
 

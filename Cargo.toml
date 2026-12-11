@@ -1,7 +1,7 @@
 [package]
 name = "fe-msi-kit"
 # SemVer, as a library (AGENTS.md, "Versioning").
-version = "0.3.0"
+version = "0.4.0"
 description = "The machinery of an MSI built with Windows' own Windows Installer API and makecab, no installer toolchain: tables, the database, the cabinet, searches, pages, third-party notices and winget's manifests"
 edition = "2024"
 # Dual-licensed: Warlock's GPL-2.0-only builder (warlock-msi) uses it, and so

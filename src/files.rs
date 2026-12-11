@@ -51,9 +51,37 @@ pub fn file_table(files: &[(Payload, u64)]) -> Table {
 /// "unversioned", which Windows Installer won't put over a versioned one
 /// (Koala's FFmpeg DLLs, 2026-11-22).
 pub fn file_version(path: &Path) -> Option<(String, Option<String>)> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
-    };
+    use windows_sys::Win32::Storage::FileSystem::VS_FIXEDFILEINFO;
+    let data = version_resource(path)?;
+    let fixed = query(&data, "\\").filter(|b| b.len() >= std::mem::size_of::<VS_FIXEDFILEINFO>())?;
+    // SAFETY: as long as a VS_FIXEDFILEINFO, which it is; read unaligned.
+    let info: VS_FIXEDFILEINFO = unsafe { std::ptr::read_unaligned(fixed.as_ptr().cast()) };
+    let (ms, ls) = (info.dwFileVersionMS, info.dwFileVersionLS);
+    let version = format!("{}.{}.{}.{}", ms >> 16, ms & 0xffff, ls >> 16, ls & 0xffff);
+    // Each translation: a LANGID, then a code page.
+    let mut languages: Vec<u16> = translations(&data).into_iter().map(|(language, _)| language).collect();
+    languages.dedup();
+    let language = (!languages.is_empty()).then(|| languages.iter().map(u16::to_string).collect::<Vec<_>>().join(","));
+    Some((version, language))
+}
+
+/// A string of a file's version resource, such as `ProductVersion`, in its
+/// first translation: for a version that the resource's four numbers can't
+/// hold as written, as ChronoTV's `33.2026.12.10_1` is `33.2026.1210.1`
+/// there.
+pub fn version_string(path: &Path, name: &str) -> Option<String> {
+    let data = version_resource(path)?;
+    let (language, code_page) = *translations(&data).first()?;
+    let units = query(&data, &format!("\\StringFileInfo\\{language:04x}{code_page:04x}\\{name}"))?;
+    let units: Vec<u16> =
+        units.as_chunks::<2>().0.iter().map(|u| u16::from_le_bytes(*u)).take_while(|&u| u != 0).collect();
+    String::from_utf16(&units).ok()
+}
+
+/// The version resource of the file at `path`, as `GetFileVersionInfoW` gives
+/// it, or `None` for a file without one.
+fn version_resource(path: &Path) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW};
     let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     // SAFETY: a NUL-terminated path; the handle argument may be null.
     let size = unsafe { GetFileVersionInfoSizeW(name.as_ptr(), std::ptr::null_mut()) };
@@ -62,32 +90,34 @@ pub fn file_version(path: &Path) -> Option<(String, Option<String>)> {
     }
     let mut data = vec![0u8; size as usize];
     // SAFETY: a buffer of the size Windows asked for.
-    if unsafe { GetFileVersionInfoW(name.as_ptr(), 0, size, data.as_mut_ptr().cast()) } == 0 {
-        return None;
-    }
-    let query = |sub: &str| -> Option<&[u8]> {
-        let sub: Vec<u16> = sub.encode_utf16().chain(Some(0)).collect();
-        let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
-        // SAFETY: `data` holds the version resource; Windows points into it.
-        let ok = unsafe { VerQueryValueW(data.as_ptr().cast(), sub.as_ptr(), &mut at, &mut len) } != 0;
-        (ok && !at.is_null() && len > 0).then(|| unsafe { std::slice::from_raw_parts(at.cast::<u8>(), len as usize) })
-    };
-    let fixed = query("\\").filter(|b| b.len() >= std::mem::size_of::<VS_FIXEDFILEINFO>())?;
-    // SAFETY: as long as a VS_FIXEDFILEINFO, which it is; read unaligned.
-    let info: VS_FIXEDFILEINFO = unsafe { std::ptr::read_unaligned(fixed.as_ptr().cast()) };
-    let (ms, ls) = (info.dwFileVersionMS, info.dwFileVersionLS);
-    let version = format!("{}.{}.{}.{}", ms >> 16, ms & 0xffff, ls >> 16, ls & 0xffff);
-    // Each translation: a LANGID, then a code page.
-    let mut languages: Vec<u16> = query("\\VarFileInfo\\Translation")
+    (unsafe { GetFileVersionInfoW(name.as_ptr(), 0, size, data.as_mut_ptr().cast()) } != 0).then_some(data)
+}
+
+/// The value at `sub` in the version resource `data`, as bytes.
+/// `VerQueryValueW` gives a string's length in characters, and anything
+/// else's in bytes (Microsoft Learn, "VerQueryValueW function"), so a string,
+/// under `\StringFileInfo`, is twice as many bytes.
+fn query<'a>(data: &'a [u8], sub: &str) -> Option<&'a [u8]> {
+    use windows_sys::Win32::Storage::FileSystem::VerQueryValueW;
+    let bytes_per_unit = if sub.starts_with("\\StringFileInfo\\") { 2 } else { 1 };
+    let sub: Vec<u16> = sub.encode_utf16().chain(Some(0)).collect();
+    let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
+    // SAFETY: `data` holds the version resource; Windows points into it.
+    let ok = unsafe { VerQueryValueW(data.as_ptr().cast(), sub.as_ptr(), &mut at, &mut len) } != 0;
+    // SAFETY: Windows points `len` units into `data`, which outlives the slice.
+    (ok && !at.is_null() && len > 0)
+        .then(|| unsafe { std::slice::from_raw_parts(at.cast::<u8>(), len as usize * bytes_per_unit) })
+}
+
+/// The version resource's translations: each a LANGID, then a code page.
+fn translations(data: &[u8]) -> Vec<(u16, u16)> {
+    query(data, "\\VarFileInfo\\Translation")
         .unwrap_or(&[])
         .as_chunks::<4>()
         .0
         .iter()
-        .map(|t| u16::from_le_bytes([t[0], t[1]]))
-        .collect();
-    languages.dedup();
-    let language = (!languages.is_empty()).then(|| languages.iter().map(u16::to_string).collect::<Vec<_>>().join(","));
-    Some((version, language))
+        .map(|t| (u16::from_le_bytes([t[0], t[1]]), u16::from_le_bytes([t[2], t[3]])))
+        .collect()
 }
 
 /// The Media table: one disk, holding all `files` files, whose cabinet is
@@ -179,6 +209,14 @@ mod tests {
         let file = file_table(&files);
         assert_eq!(cells(&file.rows[0])[4], Some(version.as_str()));
         assert_eq!(cells(&file.rows[1])[4..6], [None, None]);
+        // Its strings, read as text. Not compared with its numbers: Windows
+        // gives a program without a manifest for Windows 10 the numbers of
+        // Windows 8, 6.2, for kernel32.dll, and the string as it is
+        // (`10.0.26100.10068`, 2026-12-10).
+        let product = version_string(&files[0].0.source, "ProductVersion").expect("kernel32.dll names its version");
+        assert!(product.split('.').count() >= 3 && product.split('.').all(|p| p.parse::<u32>().is_ok()), "{product}");
+        assert_eq!(version_string(&files[0].0.source, "NoSuchString"), None);
+        assert_eq!(version_string(&files[1].0.source, "ProductVersion"), None);
     }
 
     #[test]
