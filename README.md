@@ -10,8 +10,8 @@ the kit:
   standard tables' columns ready-made (`schema`);
 - its files, as one cabinet inside the package, with each file's version
   read from its version resource (`Payload`);
-- searches for what's already installed, the Visual C++ runtime among them
-  (`Search`, `VcRuntime`);
+- searches for what's already installed, the Visual C++ runtime for x64 or
+  ARM64 among them (`Search`, `VcRuntime`);
 - the installer's pages, in the product's own words, checked for what
   Windows Installer would refuse (`ui`), with license and privacy text
   converted from Markdown (`rtf`);
@@ -20,7 +20,8 @@ the kit:
   [cargo-about](https://github.com/EmbarkStudios/cargo-about) reads them,
   and of whatever else the product says is built in (`notices`);
 - winget's manifests for the finished package, or for a product's packages
-  for x64 and ARM64 together (`winget`).
+  for x64 and ARM64 together, each with what it needs of its own, such as
+  its processor's Visual C++ runtime (`winget`).
 
 It began as `warlock-msi-kit` in [Warlock](https://github.com/regulad/Warlock),
 whose installer it builds, as it does

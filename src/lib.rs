@@ -13,9 +13,11 @@
 //! ([`ui`]), whose license and privacy text comes from Markdown ([`rtf`]). A
 //! [`Database`] then takes the tables, the files as one cabinet, any binaries
 //! and the summary information. A package is for one processor
-//! ([`Architecture`]): x64 or ARM64. [`winget`] writes winget's manifests
-//! for a finished package, or for a product's packages for both, from what
-//! each package records ([`package_properties`]).
+//! ([`Architecture`]): x64 or ARM64, whose Visual C++ runtime it needs
+//! ([`VcRuntime::launch_condition_for`]). [`winget`] writes winget's
+//! manifests for a finished package, or for a product's packages for both,
+//! from what each package records ([`package_properties`]), with what each
+//! needs of its own ([`winget::Installer::dependencies`]).
 //!
 //! [`notices`] writes the third-party notices a package installs: the
 //! licenses of the crates built into the product's programs, which
@@ -37,7 +39,7 @@ use std::error::Error;
 
 pub use files::{Payload, file_table, file_version, media_table, version_string, with_sizes};
 pub use msi::{Database, Handle, Summary, check, new_guid, package_properties, record_string, wide, wide_path};
-pub use search::{Search, VC_RUNTIME_PACKAGE, VcRuntime, linker_version, runtime_min};
+pub use search::{Search, VC_RUNTIME_PACKAGE, VC_RUNTIME_PACKAGE_ARM64, VcRuntime, linker_version, runtime_min};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 

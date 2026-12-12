@@ -68,7 +68,10 @@ pub struct Summary<'a> {
     pub keywords: &'a str,
     /// `PID_COMMENTS`.
     pub comments: &'a str,
-    /// The platform and language (`PID_TEMPLATE`): `x64;1033`.
+    /// The platform and language (`PID_TEMPLATE`): `x64;1033`, or
+    /// `Arm64;1033` for an ARM64 package, the platform being
+    /// [`crate::Architecture::platform`]. A package names one platform
+    /// (Microsoft Learn, "Template Summary property").
     pub template: &'a str,
     /// The package code (`PID_REVNUMBER`), new for every build
     /// ([`new_guid`]).

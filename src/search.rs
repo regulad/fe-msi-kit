@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use crate::{Result, Table, n, s, schema, winget};
+use crate::{Architecture, Result, Table, n, s, schema, winget};
 
 /// The AppSearch table and the locator tables its signatures come from.
 /// Each method adds a signature, and an AppSearch row for each property the
@@ -127,15 +127,25 @@ impl Search {
     }
 }
 
-/// The Visual C++ runtime's winget package, which a package can depend on so
-/// winget installs it first.
+/// The x64 Visual C++ runtime's winget package, which an x64 package can
+/// depend on so winget installs it first ([`VcRuntime::package`]).
 pub const VC_RUNTIME_PACKAGE: &str = "Microsoft.VCRedist.2015+.x64";
+
+/// The ARM64 Visual C++ runtime's winget package, for an ARM64 package: its
+/// folder in `microsoft/winget-pkgs`, `manifests/m/Microsoft/VCRedist/2015+`,
+/// has `arm64` beside `x64` and `x86`, at 14.52.37025.0 (read 2026-12-11).
+pub const VC_RUNTIME_PACKAGE_ARM64: &str = "Microsoft.VCRedist.2015+.arm64";
 
 /// The Visual C++ runtime a package's binaries link to. A fresh Windows has
 /// none, and then they don't start (Warlock's PLAN.md, W5): the package
 /// installs only where it's there, at least as new as the toolset that
 /// linked them, and its winget manifest depends on it. The runtime isn't
 /// shipped, so Microsoft's isn't ours to redistribute.
+///
+/// It's the runtime for the processor the package is for ([`Architecture`]):
+/// "The redistributable package architecture must match your app's target
+/// architecture" (Microsoft Learn, "Microsoft Visual C++ Redistributable
+/// latest supported downloads"). What isn't said for one is x64's.
 pub struct VcRuntime<'a> {
     /// The runtime DLLs the binaries import, each with the property its
     /// search sets and its `short|long` name. The short name only counts
@@ -146,6 +156,14 @@ pub struct VcRuntime<'a> {
 }
 
 impl VcRuntime<'_> {
+    /// The runtime's winget package for `architecture`'s packages.
+    pub fn package(architecture: Architecture) -> &'static str {
+        match architecture {
+            Architecture::X64 => VC_RUNTIME_PACKAGE,
+            Architecture::Arm64 => VC_RUNTIME_PACKAGE_ARM64,
+        }
+    }
+
     /// Any build of that minor version or later. (The version is compared
     /// with the language only when equal, which a real build number isn't.)
     fn floor(&self) -> String {
@@ -153,7 +171,26 @@ impl VcRuntime<'_> {
     }
 
     /// Searches System32 for each DLL at [`Self::min`] or later, as the
-    /// signature `Sig<property>`.
+    /// signature `Sig<property>`: the DLLs the package's binaries load,
+    /// whichever processor it's for, so the search is the same for both.
+    ///
+    /// - The redistributables install them there: "In central deployment,
+    ///   library DLL files are installed in the `Windows\System32`
+    ///   directory" (Microsoft Learn, "Deployment in Microsoft C++").
+    /// - `[System64Folder]` names that folder on 64-bit Windows (Microsoft
+    ///   Learn, "System64Folder property"), x64 and ARM64 alike.
+    /// - On ARM64, it serves ARM64 programs and x64 ones both: "With Windows
+    ///   11 on Arm, both x64 applications and Arm64 applications can load
+    ///   binaries and call APIs by using the binaries in `System32`"
+    ///   (Microsoft Learn, "Arm64X PE files"). And the x64 redistributable
+    ///   "contains both ARM64 and X64 binaries", to install the ARM64 ones
+    ///   when it's installed on an ARM64 device ("Microsoft Visual C++
+    ///   Redistributable latest supported downloads").
+    ///
+    /// The registry's record of each runtime,
+    /// `HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\{x86|x64|arm64}`
+    /// ("Redistribute Visual C++ files"), isn't read: the DLLs' own versions
+    /// are what the binaries get.
     pub fn search(&self, search: &mut Search) {
         let floor = self.floor();
         for (property, file_name) in self.dlls {
@@ -161,24 +198,43 @@ impl VcRuntime<'_> {
         }
     }
 
-    /// The launch condition: every DLL found, or the product installed
-    /// already (it isn't needed to uninstall); and what `product`'s package
-    /// says when it doesn't hold.
+    /// [`Self::launch_condition_for`] an x64 package.
     pub fn launch_condition(&self, product: &str) -> (String, String) {
+        self.launch_condition_for(Architecture::X64, product)
+    }
+
+    /// The launch condition of `architecture`'s package: every DLL found, or
+    /// the product installed already (it isn't needed to uninstall); and
+    /// what `product`'s package says when it doesn't hold, which names the
+    /// runtime for that processor and its winget package.
+    pub fn launch_condition_for(&self, architecture: Architecture, product: &str) -> (String, String) {
         let found = self.dlls.iter().map(|(p, _)| *p).collect::<Vec<_>>().join(" AND ");
+        // As Microsoft Learn names the redistributables (its "latest
+        // supported downloads" page).
+        let processor = match architecture {
+            Architecture::X64 => "x64",
+            Architecture::Arm64 => "ARM64",
+        };
         (
             format!("Installed OR ({found})"),
             format!(
-                "{product} needs the Microsoft Visual C++ v14 Redistributable (x64), version {} or later: winget \
-                 install {VC_RUNTIME_PACKAGE}",
-                self.min
+                "{product} needs the Microsoft Visual C++ v14 Redistributable ({processor}), version {} or later: \
+                 winget install {}",
+                self.min,
+                Self::package(architecture)
             ),
         )
     }
 
-    /// The runtime's winget package, at [`Self::min`] or later.
+    /// [`Self::dependency_for`] an x64 package.
     pub fn dependency(&self) -> winget::Dependency<'static> {
-        winget::Dependency { package: VC_RUNTIME_PACKAGE, min_version: Some(self.floor()) }
+        self.dependency_for(Architecture::X64)
+    }
+
+    /// The runtime's winget package for `architecture`'s package, at
+    /// [`Self::min`] or later: one of [`winget::Installer::dependencies`].
+    pub fn dependency_for(&self, architecture: Architecture) -> winget::Dependency<'static> {
+        winget::Dependency { package: Self::package(architecture), min_version: Some(self.floor()) }
     }
 }
 
@@ -335,7 +391,34 @@ mod tests {
         assert_eq!(dr_locator.rows, [vec![s("SigVCRUNTIME140"), None, s("[System64Folder]"), n(0)]]);
         let (condition, message) = runtime.launch_condition("Koala");
         assert_eq!(condition, "Installed OR (VCRUNTIME140)");
-        assert!(message.starts_with("Koala needs") && message.ends_with(VC_RUNTIME_PACKAGE), "{message}");
-        assert_eq!(runtime.dependency().min_version.as_deref(), Some("14.50.0.0"));
+        assert_eq!(
+            message,
+            "Koala needs the Microsoft Visual C++ v14 Redistributable (x64), version 14.50 or later: winget install \
+             Microsoft.VCRedist.2015+.x64"
+        );
+        let dependency = runtime.dependency();
+        assert_eq!((dependency.package, dependency.min_version.as_deref()), (VC_RUNTIME_PACKAGE, Some("14.50.0.0")));
+        assert_eq!(runtime.launch_condition_for(Architecture::X64, "Koala"), (condition, message));
+    }
+
+    /// An ARM64 package looks for the runtime where an x64 one does, and
+    /// names ARM64's, and depends on its winget package.
+    #[test]
+    fn an_arm64_package_names_the_arm64_runtime() {
+        let runtime = VcRuntime { dlls: &[("VCRUNTIME140", "VCRT140.DLL|vcruntime140.dll")], min: "14.50".into() };
+        let (condition, message) = runtime.launch_condition_for(Architecture::Arm64, "ChronoTV");
+        assert_eq!(condition, "Installed OR (VCRUNTIME140)");
+        assert_eq!(
+            message,
+            "ChronoTV needs the Microsoft Visual C++ v14 Redistributable (ARM64), version 14.50 or later: winget \
+             install Microsoft.VCRedist.2015+.arm64"
+        );
+        let dependency = runtime.dependency_for(Architecture::Arm64);
+        assert_eq!(
+            (dependency.package, dependency.min_version.as_deref()),
+            ("Microsoft.VCRedist.2015+.arm64", Some("14.50.0.0"))
+        );
+        assert_eq!(VcRuntime::package(Architecture::X64), VC_RUNTIME_PACKAGE);
+        assert_eq!(VcRuntime::package(Architecture::Arm64), VC_RUNTIME_PACKAGE_ARM64);
     }
 }

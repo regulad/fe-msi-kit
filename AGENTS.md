@@ -117,6 +117,22 @@ the module docs, starting with `src/lib.rs`.
   `version_string` reads a builder's version as text from its DLL's
   resource, where `file_version` reads the numbers.
 
+## Processors
+
+- A package is for x64 or ARM64 (`Architecture`), never both: the Template
+  Summary property takes one platform, and an ARM64 package needs schema
+  500 or higher, which `Database::summary` always writes (Microsoft Learn's
+  "Template Summary property" and "Using 64-Bit Windows Installer Packages"
+  pages, read 2026-12-11).
+- `VcRuntime` searches for the runtime the same way for both, and names
+  each processor's in its message and its winget package
+  (`VcRuntime::search`'s docs say why the search holds for ARM64).
+- winget takes an installer's `Dependencies` in place of the top's, not
+  besides them, so `winget::manifests_for` lists a package's own with the
+  product's under its installer (its docs cite `microsoft/winget-cli`). A
+  single package's manifests stay as they were before packages had their
+  own, and a test holds them to the text of `1c5b8eb`.
+
 ## Where it came from
 
 - It was Warlock's `crates/warlock-msi-kit`, extracted at Warlock's
