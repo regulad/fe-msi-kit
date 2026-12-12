@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only OR AGPL-3.0-or-later
 //! winget's three manifests (version, installer, default locale) for a
-//! finished package, from what the package itself records (version, product
-//! and upgrade codes, manufacturer) and its SHA-256. So they're written for
-//! the package as published: after signing, which changes the hash.
+//! finished package, or for a product's packages for several processors
+//! ([`manifests_for`]), from what each package itself records (version,
+//! product and upgrade codes, manufacturer) and its SHA-256. So they're
+//! written for the packages as published: after signing, which changes the
+//! hash.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::Result;
+use crate::{Architecture, Result};
 
 /// winget's manifest schema the manifests are written to.
 const MANIFEST_VERSION: &str = "1.10.0";
@@ -70,7 +72,52 @@ fn plain(v: &str) -> String {
     if safe { v.to_string() } else { quoted(v) }
 }
 
-/// The three manifests, as (file name, text), for the package at `msi`,
+/// One of a product's packages, for the processor it's built for.
+pub struct Installer<'a> {
+    pub architecture: Architecture,
+    /// The package, as published.
+    pub msi: &'a Path,
+    /// Its Property table ([`crate::package_properties`]).
+    pub properties: &'a BTreeMap<String, String>,
+    /// Where winget downloads it from.
+    pub url: &'a str,
+}
+
+/// What the manifests take from one package.
+struct Package<'a> {
+    architecture: Architecture,
+    file: String,
+    url: &'a str,
+    sha256: String,
+    product_version: &'a str,
+    product_code: &'a str,
+    upgrade_code: &'a str,
+    publisher: &'a str,
+}
+
+impl<'a> Package<'a> {
+    fn read(installer: &Installer<'a>) -> Result<Self> {
+        let (msi, url, properties) = (installer.msi, installer.url, installer.properties);
+        if !url.starts_with("https://") {
+            return Err(format!("{url}: winget downloads installers over https").into());
+        }
+        let get = |k: &str| {
+            properties.get(k).map(String::as_str).ok_or_else(|| format!("{}: no {k} property", msi.display()))
+        };
+        Ok(Self {
+            architecture: installer.architecture,
+            file: msi.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned()),
+            url,
+            sha256: Sha256::digest(std::fs::read(msi)?).iter().map(|b| format!("{b:02X}")).collect(),
+            product_version: get("ProductVersion")?,
+            product_code: get("ProductCode")?,
+            upgrade_code: get("UpgradeCode")?,
+            publisher: get("Manufacturer")?,
+        })
+    }
+}
+
+/// The three manifests, as (file name, text), for the x64 package at `msi`,
 /// whose Property table is `properties` ([`crate::package_properties`]), to
 /// be downloaded from `url`.
 pub fn manifests(
@@ -79,27 +126,66 @@ pub fn manifests(
     properties: &BTreeMap<String, String>,
     url: &str,
 ) -> Result<Vec<(String, String)>> {
-    if !url.starts_with("https://") {
-        return Err(format!("{url}: winget downloads installers over https").into());
+    manifests_for(manifest, &[Installer { architecture: Architecture::X64, msi, properties, url }])
+}
+
+/// The three manifests, as (file name, text), for a product's packages, one
+/// for each processor, of which winget installs the computer's. They must
+/// be of one version and one publisher. A single package's product code
+/// and Apps and Features entry go at the installer manifest's top, as
+/// winget-pkgs' manifests of one installer have them; several packages'
+/// each go under its installer, as each build has a product code of its
+/// own.
+pub fn manifests_for(manifest: &Manifest, installers: &[Installer]) -> Result<Vec<(String, String)>> {
+    let packages = installers.iter().map(Package::read).collect::<Result<Vec<_>>>()?;
+    let first = packages.first().ok_or("winget's manifests need a package")?;
+    for (i, p) in packages.iter().enumerate() {
+        if packages[..i].iter().any(|q| q.architecture == p.architecture) {
+            return Err(format!("{} is a second package for {}", p.file, p.architecture.winget()).into());
+        }
+        if (p.product_version, p.publisher) != (first.product_version, first.publisher) {
+            return Err(format!(
+                "{} is {} {}, and {} is {} {}: a product's packages are of one version and publisher",
+                p.file, p.publisher, p.product_version, first.file, first.publisher, first.product_version
+            )
+            .into());
+        }
     }
-    let get =
-        |k: &str| properties.get(k).map(String::as_str).ok_or_else(|| format!("{}: no {k} property", msi.display()));
-    let product_version = get("ProductVersion")?;
+    let (product_version, publisher) = (first.product_version, first.publisher);
     let version = manifest.package_version.unwrap_or(product_version);
-    // The installed product's version, where winget's differs from it.
-    let display_version = manifest
-        .package_version
-        .filter(|v| *v != product_version)
-        .map_or_else(String::new, |_| format!("  DisplayVersion: {}\n", quoted(product_version)));
-    let product_code = get("ProductCode")?;
-    let upgrade_code = get("UpgradeCode")?;
-    let publisher = get("Manufacturer")?;
-    let sha256: String = Sha256::digest(std::fs::read(msi)?).iter().map(|b| format!("{b:02X}")).collect();
-    let file = msi.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+    // A package's product code and Apps and Features entry, each line after
+    // `indent`, with the installed product's version where winget's differs
+    // from it.
+    let entry = |p: &Package, indent: &str| {
+        let display_version = manifest
+            .package_version
+            .filter(|v| *v != product_version)
+            .map_or_else(String::new, |_| format!("{indent}  DisplayVersion: {}\n", quoted(product_version)));
+        format!(
+            "{indent}ProductCode: {code}\n{indent}AppsAndFeaturesEntries:\n{indent}- Publisher: {}\n\
+             {indent}  ProductCode: {code}\n{indent}  UpgradeCode: {}\n{display_version}",
+            quoted(p.publisher),
+            quoted(p.upgrade_code),
+            code = quoted(p.product_code),
+        )
+    };
+    let installer = |p: &Package, entry: &str| {
+        format!(
+            "- Architecture: {}\n  InstallerUrl: {}\n  InstallerSha256: {}\n{entry}",
+            p.architecture.winget(),
+            quoted(p.url),
+            p.sha256
+        )
+    };
+    let (top, installers): (String, String) = match &packages[..] {
+        [one] => (entry(one, ""), installer(one, "")),
+        several => (String::new(), several.iter().map(|p| installer(p, &entry(p, "  "))).collect()),
+    };
+    let files = packages.iter().map(|p| p.file.as_str()).collect::<Vec<_>>().join(" and ");
     let package = manifest.package;
     let header = |kind: &str| {
         format!(
-            "# Written by {} for {file}.\n\
+            "# Written by {} for {files}.\n\
              # yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{MANIFEST_VERSION}.schema.json\n\n\
              PackageIdentifier: {package}\nPackageVersion: {}\n",
             manifest.generator,
@@ -127,15 +213,8 @@ pub fn manifests(
             format!("{package}.installer.yaml"),
             format!(
                 "{}InstallerType: msi\nScope: machine\nInstallModes:\n- interactive\n- silent\n- silentWithProgress\n\
-                 UpgradeBehavior: install\n{dependencies}\
-                 ProductCode: {}\nAppsAndFeaturesEntries:\n- Publisher: {}\n  ProductCode: {}\n  UpgradeCode: {}\n\
-                 {display_version}Installers:\n- Architecture: x64\n  InstallerUrl: {}\n  InstallerSha256: {sha256}\n{}",
+                 UpgradeBehavior: install\n{dependencies}{top}Installers:\n{installers}{}",
                 header("installer"),
-                quoted(product_code),
-                quoted(publisher),
-                quoted(product_code),
-                quoted(upgrade_code),
-                quoted(url),
                 footer("installer")
             ),
         ),
@@ -246,6 +325,111 @@ mod tests {
         let same = Manifest { package_version: None, ..m };
         let text = installer(&same);
         assert!(text.contains("PackageVersion: '1.2.3'\n") && !text.contains("DisplayVersion"), "{text}");
+    }
+
+    fn product(package_version: Option<&'static str>) -> Manifest<'static> {
+        Manifest {
+            package: "Regulad.beamdump",
+            name: "beamdump",
+            generator: "beamdump-msi",
+            license: "AGPL-3.0-or-later",
+            short_description: "d",
+            privacy_url: None,
+            dependencies_note: None,
+            dependencies: &[],
+            package_version,
+        }
+    }
+
+    /// Two files stand in for two packages, x64's and ARM64's: only their
+    /// hashes and names are read.
+    fn two(x64: &BTreeMap<String, String>, arm64: &BTreeMap<String, String>) -> Result<Vec<(String, String)>> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let (a, b) = (root.join("Cargo.toml"), root.join("README.md"));
+        manifests_for(
+            &product(Some("2026.12.11")),
+            &[
+                Installer {
+                    architecture: Architecture::X64,
+                    msi: &a,
+                    properties: x64,
+                    url: "https://example.com/a.msi",
+                },
+                Installer {
+                    architecture: Architecture::Arm64,
+                    msi: &b,
+                    properties: arm64,
+                    url: "https://example.com/b.msi",
+                },
+            ],
+        )
+    }
+
+    /// Packages for two processors: each installer with its architecture,
+    /// its URL and hash, and its own product code and Apps and Features
+    /// entry, which aren't at the top; the rest once.
+    #[test]
+    fn several_packages_are_one_installer_each() {
+        let x64 = properties();
+        let mut arm64 = properties();
+        arm64.insert("ProductCode".into(), "{Q}".into());
+        let all = two(&x64, &arm64).unwrap();
+        let text = &all[1].1;
+        assert!(text.starts_with("# Written by beamdump-msi for Cargo.toml and README.md.\n"), "{text}");
+        let hash = |file: &str| -> String {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+            Sha256::digest(std::fs::read(path).unwrap()).iter().map(|b| format!("{b:02X}")).collect()
+        };
+        let expected = format!(
+            "UpgradeBehavior: install\nInstallers:\n\
+             - Architecture: x64\n  InstallerUrl: 'https://example.com/a.msi'\n  InstallerSha256: {}\n\
+             \x20 ProductCode: '{{P}}'\n  AppsAndFeaturesEntries:\n  - Publisher: 'Regulad'\n    ProductCode: '{{P}}'\n\
+             \x20   UpgradeCode: '{{U}}'\n    DisplayVersion: '1.2.3'\n\
+             - Architecture: arm64\n  InstallerUrl: 'https://example.com/b.msi'\n  InstallerSha256: {}\n\
+             \x20 ProductCode: '{{Q}}'\n  AppsAndFeaturesEntries:\n  - Publisher: 'Regulad'\n    ProductCode: '{{Q}}'\n\
+             \x20   UpgradeCode: '{{U}}'\n    DisplayVersion: '1.2.3'\n\
+             ManifestType: installer\n",
+            hash("Cargo.toml"),
+            hash("README.md")
+        );
+        assert!(text.contains(&expected), "{text}");
+        for (name, text) in &all {
+            assert!(text.contains("PackageVersion: '2026.12.11'\n"), "{name}: {text}");
+        }
+    }
+
+    /// One package's manifest has its product code at the top, as before
+    /// there were several.
+    #[test]
+    fn one_package_keeps_its_product_code_at_the_top() {
+        let text = installer(&product(None));
+        assert!(
+            text.contains(
+                "UpgradeBehavior: install\nProductCode: '{P}'\nAppsAndFeaturesEntries:\n- Publisher: 'Regulad'\n  \
+                 ProductCode: '{P}'\n  UpgradeCode: '{U}'\nInstallers:\n- Architecture: x64\n  InstallerUrl: \
+                 'https://example.com/x.msi'\n  InstallerSha256: "
+            ),
+            "{text}"
+        );
+    }
+
+    /// A product's packages are of one version and one publisher, and one
+    /// for each processor.
+    #[test]
+    fn packages_that_dont_go_together_are_refused() {
+        let mut older = properties();
+        older.insert("ProductVersion".into(), "1.2.2".into());
+        let e = two(&properties(), &older).unwrap_err().to_string();
+        assert!(e.contains("one version and publisher"), "{e}");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let (a, p) = (root.join("Cargo.toml"), properties());
+        let same =
+            Installer { architecture: Architecture::X64, msi: &a, properties: &p, url: "https://example.com/a.msi" };
+        let again =
+            Installer { architecture: Architecture::X64, msi: &a, properties: &p, url: "https://example.com/b.msi" };
+        let e = manifests_for(&product(None), &[same, again]).unwrap_err().to_string();
+        assert!(e.contains("a second package for x64"), "{e}");
+        assert!(manifests_for(&product(None), &[]).is_err());
     }
 
     /// A later release of a day is a part of its own in winget, after the

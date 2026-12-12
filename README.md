@@ -19,7 +19,8 @@ the kit:
   built into the product's programs, as
   [cargo-about](https://github.com/EmbarkStudios/cargo-about) reads them,
   and of whatever else the product says is built in (`notices`);
-- winget's manifests for the finished package (`winget`).
+- winget's manifests for the finished package, or for a product's packages
+  for x64 and ARM64 together (`winget`).
 
 It began as `warlock-msi-kit` in [Warlock](https://github.com/regulad/Warlock),
 whose installer it builds, as it does

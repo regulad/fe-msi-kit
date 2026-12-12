@@ -12,9 +12,10 @@
 //! the Visual C++ runtime's among them ([`VcRuntime`]); and its pages
 //! ([`ui`]), whose license and privacy text comes from Markdown ([`rtf`]). A
 //! [`Database`] then takes the tables, the files as one cabinet, any binaries
-//! and the summary information. [`winget`] writes winget's manifests for a
-//! finished package, from what the package records
-//! ([`package_properties`]).
+//! and the summary information. A package is for one processor
+//! ([`Architecture`]): x64 or ARM64. [`winget`] writes winget's manifests
+//! for a finished package, or for a product's packages for both, from what
+//! each package records ([`package_properties`]).
 //!
 //! [`notices`] writes the third-party notices a package installs: the
 //! licenses of the crates built into the product's programs, which
@@ -104,6 +105,48 @@ pub const SERVICE_CONFIG_FAILURE_ACTIONS_FLAG: i32 = 4;
 pub const SERVICE_CONFIG_SERVICE_SID: i32 = 5;
 /// ... `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`.
 pub const SERVICE_CONFIG_REQUIRED_PRIVILEGES: i32 = 6;
+
+/// A processor a package is built for. A package holds one platform
+/// (the Template Summary property refuses two), so a product built for
+/// both is two packages, which [`winget::manifests_for`] lists together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Architecture {
+    X64,
+    Arm64,
+}
+
+impl Architecture {
+    /// Every one, in the order manifests list them.
+    pub const ALL: [Self; 2] = [Self::X64, Self::Arm64];
+
+    /// The one for Rust's `target_arch` (`std::env::consts::ARCH`):
+    /// `x86_64` or `aarch64`.
+    pub fn from_target_arch(arch: &str) -> Option<Self> {
+        match arch {
+            "x86_64" => Some(Self::X64),
+            "aarch64" => Some(Self::Arm64),
+            _ => None,
+        }
+    }
+
+    /// The platform in [`Summary::template`], before its `;`, as the
+    /// Template Summary property names it: `x64`, `Arm64`.
+    pub fn platform(self) -> &'static str {
+        match self {
+            Self::X64 => "x64",
+            Self::Arm64 => "Arm64",
+        }
+    }
+
+    /// winget's name for it, as an installer's `Architecture`: `x64`,
+    /// `arm64`.
+    pub fn winget(self) -> &'static str {
+        match self {
+            Self::X64 => "x64",
+            Self::Arm64 => "arm64",
+        }
+    }
+}
 
 /// A cell: `None` is null.
 pub type Cell = Option<String>;
@@ -253,6 +296,23 @@ mod tests {
             t.row(vec![s("P"), s(bad)]);
             assert!(t.idt().is_err(), "{bad:?}");
         }
+    }
+
+    /// The names each consumer takes: Rust's `target_arch`, the Template
+    /// Summary property's platform, and winget's.
+    #[test]
+    fn architectures_are_named_as_each_consumer_names_them() {
+        assert_eq!(Architecture::from_target_arch("x86_64"), Some(Architecture::X64));
+        assert_eq!(Architecture::from_target_arch("aarch64"), Some(Architecture::Arm64));
+        assert_eq!(Architecture::from_target_arch("x86"), None);
+        assert_eq!(Architecture::X64.platform(), "x64");
+        assert_eq!(Architecture::Arm64.platform(), "Arm64");
+        assert_eq!(Architecture::X64.winget(), "x64");
+        assert_eq!(Architecture::Arm64.winget(), "arm64");
+        assert!(
+            Architecture::from_target_arch(std::env::consts::ARCH).is_some(),
+            "the kit runs on Windows x64 or ARM64"
+        );
     }
 
     #[test]
