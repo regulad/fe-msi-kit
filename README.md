@@ -40,6 +40,12 @@ A builder that writes notices runs `cargo-about`, which has to be on `PATH`
 (`cargo install --locked --features cli cargo-about`, or an archive from
 its releases). The kit was written against cargo-about 0.9.3.
 
+## LLM usage
+
+<!--AI_USAGE_DISCLOSED-->
+Anthropic's Claude Code using the model Claude Opus 5.5 was used to accelerate
+the iteration of this project.
+
 ## License
 
 fe-msi-kit is free software: you can redistribute it and/or modify it under
