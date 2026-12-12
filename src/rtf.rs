@@ -38,12 +38,18 @@ fn paragraph(text: &str) -> String {
     format!(r"\pard\sa120 {}\par ", inline(text))
 }
 
-/// A Markdown document as RTF paragraphs.
+/// A Markdown document as RTF paragraphs. A line that is an HTML comment
+/// alone, as LTeX's magic comments are (`<!-- LTeX: rules-=ID -->`), shows
+/// nowhere, as in Markdown.
 fn markdown(text: &str) -> String {
     let mut out = String::new();
     let mut block: Vec<&str> = Vec::new();
     for line in text.lines().chain(Some("")) {
-        if line.trim().is_empty() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("<!--") && trimmed.ends_with("-->") {
+            continue;
+        }
+        if trimmed.is_empty() {
             if !block.is_empty() {
                 out += &render(&block);
                 block.clear();
@@ -204,6 +210,18 @@ mod tests {
         assert!(rtf.contains(r"\li360\sa60 b) two\par"), "{rtf}");
         assert!(rtf.contains(r"kept\line as is"), "{rtf}");
         assert!(rtf.contains("See LICENSE.md and x."), "{rtf}");
+    }
+
+    #[test]
+    fn comments_show_nowhere() {
+        let md = "<!-- LTeX: rules-=THIS_NNS -->\nWe'll update this page if any of this changes.\n\
+                  <!-- LTeX: rules#=THIS_NNS -->\n\nNext.\n";
+        let rtf = markdown(md);
+        assert!(!rtf.contains("LTeX") && !rtf.contains("--"), "{rtf}");
+        assert!(
+            rtf.contains(r"\pard\sa120 We'll update this page if any of this changes.\par \pard\sa120 Next.\par "),
+            "{rtf}"
+        );
     }
 
     #[test]
