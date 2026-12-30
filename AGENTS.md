@@ -105,9 +105,7 @@ the module docs, starting with `src/lib.rs`.
 - `date_product_version` maps a release date to a `ProductVersion`, which
   can't hold a year as it is. It's Koala's `product_version_of`
   (`crates/koala-msi`), brought here for ChronoTV too, with ChronoTV's form,
-  after OBS's major version, as Parker decided (2026-12-10). Koala keeps its
-  own copy until it builds on this kit rather than Warlock's
-  `warlock-msi-kit`.
+  after OBS's major version, as Parker decided (2026-12-10).
 - A later release of the same day takes `_N` in both forms, as Parker asked
   for ChronoTV. After a host's major, the build number holds the month and
   day times 10, plus N, so N goes only to 9 there, where Koala's dates take
@@ -140,7 +138,8 @@ the module docs, starting with `src/lib.rs`.
   three commits are Warlock's, re-signed, with their messages unchanged, in
   Warlock's `<crate>: <summary>` style. The code's history before
   2026-11-21 is Warlock's `crates/warlock-msi`.
-- Warlock's builder (`warlock-msi`) and Koala's (`koala-msi`) are its users.
+- Koala's builder (`koala-msi`) and ChronoTV's are among its users. Warlock's
+  (`warlock-msi`) uses Warlock's own `crates/warlock-msi-kit` instead.
 
 ## License
 

@@ -24,8 +24,8 @@ the kit:
   its processor's Visual C++ runtime (`winget`).
 
 It began as `warlock-msi-kit` in [Warlock](https://github.com/regulad/Warlock),
-whose installer it builds, as it does
-[Koala](https://github.com/regulad/Koala)'s.
+and builds the installers of [ChronoTV](https://github.com/regulad/ChronoTV)
+and [Koala](https://github.com/regulad/Koala).
 
 ## Using it
 
@@ -44,8 +44,8 @@ its releases). The kit was written against cargo-about 0.9.3.
 ## LLM usage
 
 <!--AI_USAGE_DISCLOSED-->
-Anthropic's Claude Code using the model Claude Opus 5.5 was used to accelerate
-the iteration of this project.
+Anthropic's Claude Code using the models Claude Opus 5.5 and Claude Sonnet 5.6
+was used to accelerate the iteration of this project.
 
 ## License
 
